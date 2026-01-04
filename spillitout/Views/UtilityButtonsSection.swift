@@ -18,6 +18,14 @@ struct UtilityButtonsSection: View {
     @State private var isHoveringClock = false
     @State private var isHoveringReflect = false
     @State private var isHoveringBackspace = false
+    @State private var isHoveringSettings = false
+    @State private var isHoveringAI = false
+    @State private var showSettings = false
+    @State private var showAIResult = false
+    @State private var aiResultText = ""
+    @State private var isAILoading = false
+    @StateObject private var aiService = AIService()
+
     @Environment(\.colorScheme) var colorScheme
     
     private var textColor: Color {
@@ -154,6 +162,100 @@ struct UtilityButtonsSection: View {
                 } else {
                     NSCursor.pop()
                 }
+            }
+
+            Text("•")
+                .foregroundColor(.gray)
+
+            // AI Action Button
+            Button(action: {
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    isAILoading = true
+                    showAIResult = true
+                    Task {
+                        do {
+                            let result = try await aiService.generateText(
+                                prompt: "Please reflect on the following journal entry. Provide insights, connections, and gentle challenges. Keep it conversational.",
+                                systemPrompt: AppSettings.aiChatPrompt
+                            )
+                            DispatchQueue.main.async {
+                                aiResultText = result
+                                isAILoading = false
+                            }
+                        } catch {
+                            DispatchQueue.main.async {
+                                aiResultText = "Error: \(error.localizedDescription)"
+                                isAILoading = false
+                            }
+                        }
+                    }
+                }
+            }) {
+                Image(systemName: "sparkles")
+                    .foregroundColor(isHoveringAI ? textHoverColor : textColor)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isHoveringAI = hovering
+                onBottomNavHover(hovering)
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .popover(isPresented: $showAIResult) {
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text("AI Reflection")
+                            .font(.headline)
+                        Spacer()
+                        Button(action: { showAIResult = false }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.bottom, 8)
+
+                    if isAILoading {
+                        ProgressView("Reflecting...")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            Text(aiResultText)
+                                .font(.body)
+                                .lineSpacing(4)
+                                .padding(.vertical, 4)
+                        }
+                    }
+                }
+                .padding()
+                .frame(width: 400, height: 500)
+            }
+
+            Text("•")
+                .foregroundColor(.gray)
+
+            // Settings Button
+            Button(action: {
+                showSettings = true
+            }) {
+                Image(systemName: "gear")
+                    .foregroundColor(isHoveringSettings ? textHoverColor : textColor)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isHoveringSettings = hovering
+                onBottomNavHover(hovering)
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView(preferencesService: preferencesService, aiService: aiService)
             }
         }
         .padding(8)

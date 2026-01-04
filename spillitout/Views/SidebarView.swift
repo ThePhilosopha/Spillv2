@@ -1,5 +1,11 @@
 import SwiftUI
 
+enum SortOrder {
+    case dateDesc
+    case dateAsc
+    case nameAsc
+}
+
 struct SidebarView: View {
     @Binding var entries: [HumanEntry]
     @Binding var selectedEntryId: UUID?
@@ -8,6 +14,9 @@ struct SidebarView: View {
     @State private var hoveredExportId: UUID? = nil
     @State private var isHoveringHistory = false
     
+    @State private var searchText = ""
+    @State private var sortOrder: SortOrder = .dateDesc
+
     let onSelectEntry: (HumanEntry) -> Void
     let onDeleteEntry: (HumanEntry) -> Void
     let onExportEntry: (HumanEntry) -> Void
@@ -45,10 +54,38 @@ struct SidebarView: View {
             
             Divider()
             
+            // Search and Sort
+            HStack {
+                TextField("Search", text: $searchText)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+
+                Menu {
+                    Button(action: { sortOrder = .dateDesc }) {
+                        Label("Date (Newest)", systemImage: sortOrder == .dateDesc ? "checkmark" : "")
+                    }
+                    Button(action: { sortOrder = .dateAsc }) {
+                        Label("Date (Oldest)", systemImage: sortOrder == .dateAsc ? "checkmark" : "")
+                    }
+                    Button(action: { sortOrder = .nameAsc }) {
+                        Label("Name", systemImage: sortOrder == .nameAsc ? "checkmark" : "")
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 14))
+                        .foregroundColor(.secondary)
+                }
+                .menuStyle(BorderlessButtonMenuStyle())
+                .frame(width: 20)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+
+            Divider()
+
             // Entries List
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(entries) { entry in
+                    ForEach(filteredEntries) { entry in
                         Button(action: {
                             if selectedEntryId != entry.id {
                                 onSelectEntry(entry)
@@ -151,6 +188,39 @@ struct SidebarView: View {
         .background(Color(NSColor.controlBackgroundColor))
     }
     
+    var filteredEntries: [HumanEntry] {
+        let filtered = entries.filter { entry in
+            if searchText.isEmpty { return true }
+            return entry.previewText.localizedCaseInsensitiveContains(searchText) ||
+                   entry.date.localizedCaseInsensitiveContains(searchText) ||
+                   entry.filename.localizedCaseInsensitiveContains(searchText)
+        }
+
+        switch sortOrder {
+        case .dateDesc:
+            // Assuming the entries are already loaded/saved with date awareness or we rely on the date string
+            // The original loader sorts by date >. We can rely on stable sort or parse dates if needed.
+            // HumanEntry.date is a formatted string, so it's not great for sorting.
+            // However, the FileService returns them sorted by date.
+            // Let's rely on the original order for dateDesc if possible, or we need the raw date.
+            // Since HumanEntry doesn't store raw date, we might be limited.
+            // BUT FileService.loadExistingEntries returns sorted by date >.
+            // So if we just filter, they remain sorted by date desc.
+            // If we want to reverse, we can.
+
+            // Note: HumanEntry only has `date` string like "MMM d".
+            // Ideally we should add a raw timestamp to HumanEntry.
+            // For now, I will assume the `entries` array passed in is already sorted Date Desc.
+            return filtered
+
+        case .dateAsc:
+            return filtered.reversed()
+
+        case .nameAsc:
+            return filtered.sorted { $0.previewText.localizedCompare($1.previewText) == .orderedAscending }
+        }
+    }
+
     private func backgroundColor(for entry: HumanEntry) -> Color {
         if entry.id == selectedEntryId {
             if colorScheme == .dark {
